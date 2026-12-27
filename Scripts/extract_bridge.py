@@ -16,6 +16,8 @@ from __future__ import annotations
 import argparse
 import inspect
 import json
+import os
+import signal
 import sys
 import tempfile
 from pathlib import Path
@@ -278,7 +280,32 @@ def _engine_version(backend_root: Path) -> str:
         return "unknown"
 
 
+class _Stopped(BaseException):
+    """The app's Stop button. Not an Exception, so nothing along the way takes
+    it for a sheet or an icon that failed and carries on."""
+
+
+def _stop(_signal_number, _frame) -> None:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # once is enough; let it tidy up
+    raise _Stopped
+
+
 def main() -> int:
+    """Run, and when stopped let the engine clear its files away first.
+
+    The process still ends by the signal: that is how the app tells a run the
+    user stopped from one that failed.
+    """
+    signal.signal(signal.SIGTERM, _stop)
+    try:
+        return _main()
+    except _Stopped:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTERM)
+        return 1
+
+
+def _main() -> int:
     args = parse_args()
     try:
         raw = json.loads(args.settings.read_text(encoding="utf-8"))
