@@ -1,0 +1,10 @@
+# What the engine imports. The app ships the exact versions in requirements.lock;
+# after editing this file, or to take security updates, regenerate it with:
+#   uv pip compile requirements.in --upgrade --python-version 3.13 \
+#     --python-platform aarch64-apple-darwin --only-binary :all: \
+#     --generate-hashes --no-annotate --no-header -o requirements.lock
+opencv-python>=4.8
+numpy>=1.24
+Pillow>=13.0
+requests>=2.31
+huggingface_hub>=0.24

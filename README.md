@@ -2,7 +2,7 @@
 
 A native macOS app for [Shapearator](https://github.com/tsevis/shapearator).
 
-Version `0.4.13`
+Version `0.4.14`
 
 ![MacShapearator workspace](docs/workspace.png)
 
@@ -208,17 +208,19 @@ rather than arriving as `nil` — and settings migration from older builds.
 
 ## What gets bundled
 
-The app is ~756 MB:
+The app is ~705 MB:
 
 | | Size |
 | --- | --- |
 | Inkscape (stripped of tutorials, translations, examples) | 478 MB |
-| Python interpreter + the engine's five dependencies | 273 MB |
+| Python interpreter + the engine's five dependencies | 222 MB |
 | App, engine, potrace, assets | ~5 MB |
 
 `build_app.sh` copies the interpreter core *without* its site-packages and
-installs only what the engine imports, then verifies those imports before the
-build proceeds. Rsyncing a development interpreter wholesale is how an earlier
+installs only what the engine imports, at the exact versions and hashes in
+`requirements.lock`, then verifies those imports before the build proceeds. The
+interpreter is one pinned release fetched with [uv](https://docs.astral.sh/uv/),
+never whatever Python the build machine happens to have. Rsyncing a development interpreter wholesale is how an earlier
 bundle reached 4.5 GB, carrying TensorFlow, PyTorch and JAX that Shapearator
 never touches.
 
