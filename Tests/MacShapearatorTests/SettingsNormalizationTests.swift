@@ -28,8 +28,9 @@ final class SettingsNormalizationTests: XCTestCase {
         stored.outputHeight = 1_000_000
         stored.minArea = 0
         let settings = SettingsStore.normalize(stored)
-        XCTAssertEqual(settings.outputWidth, 1)
+        // The size the engine used for it all along, not a 1-pixel canvas.
+        XCTAssertEqual(settings.outputWidth, 512)
         XCTAssertEqual(settings.outputHeight, SettingLimits.canvasSide.upperBound)
-        XCTAssertEqual(settings.minArea, 1)
+        XCTAssertEqual(settings.minArea, 200)
     }
 }

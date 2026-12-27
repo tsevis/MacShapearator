@@ -6,7 +6,7 @@
 #
 #   SHAPEARATOR_SRC   path to a Shapearator checkout   (default: ../shapearator)
 #   SHAPEARATOR_REF   git ref of the engine to ship    (default: $MINIMUM_ENGINE)
-#   PYTHON_SRC        interpreter root to bundle       (default: python3 on PATH)
+#   PYTHON_SRC        interpreter root to bundle       (default: a pinned one, via uv)
 #   INKSCAPE_APP      Inkscape.app to bundle           (default: /Applications)
 #   POTRACE_PREFIX    Homebrew potrace prefix          (default: brew --prefix)
 set -euo pipefail
@@ -19,7 +19,7 @@ MINIMUM_ENGINE="v0.4.13"
 # The engine actually shipped: the newest release tested against this app.
 # Deliberately not the minimum, or every build would ship the oldest engine
 # still supported rather than the current one.
-DEFAULT_ENGINE="v0.4.13"
+DEFAULT_ENGINE="v0.4.14"
 
 # Stands in for the build machine's interpreter prefix inside the bundle's
 # own metadata; nothing resolves it at runtime.
@@ -32,35 +32,21 @@ INKSCAPE_APP="${INKSCAPE_APP:-/Applications/Inkscape.app}"
 die() { print -u2 "error: $*"; exit 1; }
 
 # --- Python interpreter ----------------------------------------------------
-# Not simply `python3` on PATH: that is often a Conda base (20 GB here) or the
-# Xcode system stub, neither of which is a sane thing to relocate into an app.
-# Prefer a self-contained pyenv or Homebrew interpreter.
-suitable_interpreter() {
-  local prefix="$1"
-  [[ -x "$prefix/bin/python3" ]] || return 1
-  [[ -d "$prefix/conda-meta" ]] && return 1                 # Conda: not relocatable
-  [[ "$prefix" == /Applications/Xcode.app/* ]] && return 1  # system stub
-  [[ "$prefix" == /System/* ]] && return 1
-  return 0
-}
-
+# One exact interpreter, fetched into build/ and used for nothing else. It used
+# to be whichever pyenv or Homebrew Python was found first, so what shipped
+# depended on the machine, and an end-of-life 3.10 shipped unnoticed.
+# requirements.lock is resolved for this version; change the two together.
+PYTHON_VERSION="3.13.17"
 if [[ -z "${PYTHON_SRC:-}" ]]; then
-  # (N) is zsh's null-glob qualifier: a pattern that matches nothing expands to
-  # nothing instead of aborting the script under `set -e`.
-  for candidate in \
-    "$HOME"/.pyenv/versions/3.1[0-9]*(N) \
-    /opt/homebrew/opt/python@3.1[0-9]/Frameworks/Python.framework/Versions/3.1*(N) \
-    /Library/Frameworks/Python.framework/Versions/3.1*(N)
-  do
-    if suitable_interpreter "$candidate"; then PYTHON_SRC="$candidate"; break; fi
-  done
+  command -v uv >/dev/null || die "uv not found. Install it (brew install uv) or set PYTHON_SRC."
+  uv python install --quiet --install-dir build/python --no-bin "$PYTHON_VERSION" \
+    || die "Could not fetch Python $PYTHON_VERSION."
+  PYTHON_SRC="$(pwd)/build/python/cpython-$PYTHON_VERSION-macos-aarch64-none"
 fi
-[[ -n "${PYTHON_SRC:-}" ]] || die \
-  "No suitable Python found to bundle. Set PYTHON_SRC to a self-contained
-   interpreter prefix (a pyenv version or a python.org framework build).
-   Conda prefixes and the Xcode system Python cannot be relocated into an app."
-suitable_interpreter "$PYTHON_SRC" \
-  || die "$PYTHON_SRC is not a self-contained interpreter prefix suitable for bundling."
+[[ -x "$PYTHON_SRC/bin/python3" ]] || die "No interpreter at $PYTHON_SRC."
+[[ -d "$PYTHON_SRC/conda-meta" ]] && die "Conda prefixes cannot be relocated into an app."
+[[ "$("$PYTHON_SRC/bin/python3" -V)" == "Python ${PYTHON_VERSION%.*}."* ]] \
+  || die "requirements.lock needs Python ${PYTHON_VERSION%.*}; $PYTHON_SRC is something else."
 print "Interpreter source: $PYTHON_SRC ($("$PYTHON_SRC/bin/python3" -V 2>&1))"
 
 # --- potrace ---------------------------------------------------------------
@@ -135,6 +121,8 @@ rsync -a \
   --exclude '**/__pycache__/***' --exclude '**/*.pyc' --exclude '**/*.pyo' \
   --exclude 'share/***' --exclude 'include/***' --exclude 'lib/pkgconfig/***' \
   --exclude 'lib/libpython*.a' \
+  --exclude 'lib/tcl*/***' --exclude 'lib/tk*/***' --exclude 'lib/itcl*/***' \
+  --exclude 'lib/thread*/***' --exclude 'lib/libtcl*' --exclude 'lib/libtk*' \
   "$PYTHON_SRC/" Resources/BundledPython/python/
 
 print "Installing engine requirements into the bundle"
@@ -144,11 +132,12 @@ print "Installing engine requirements into the bundle"
 "$PYTHON_SRC/bin/python3" -m pip install \
   --quiet --no-cache-dir --no-compile --upgrade --no-warn-conflicts \
   --target "Resources/BundledPython/python/lib/$PY_LIB/site-packages" \
-  -r Resources/BundledBackend/requirements.txt \
+  --require-hashes --only-binary :all: -r requirements.lock \
   || die "Could not install engine requirements into the bundle."
 
 # Verify the slim runtime before it ships, rather than at a user's first launch.
-PYTHONHOME="$(pwd)/Resources/BundledPython/python" PYTHONNOUSERSITE=1 \
+# No bytecode: it would ship, naming the directory this was built in.
+PYTHONHOME="$(pwd)/Resources/BundledPython/python" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \
   "Resources/BundledPython/python/bin/python3" \
   -c 'import cv2, numpy, PIL, requests, huggingface_hub' \
   || die "The bundled interpreter cannot import the engine's dependencies."
@@ -177,7 +166,7 @@ print "Pruned $pruned console scripts"
 # sysconfigdata, so these are rewritten rather than deleted -- the recorded
 # paths only matter for compiling C extensions, which the app never does.
 print "Scrubbing build-machine paths from interpreter metadata"
-grep -rlI "$HOME" Resources/BundledPython 2>/dev/null | while IFS= read -r file; do
+grep -rlI -e "$HOME" -e "$PYTHON_SRC" Resources/BundledPython 2>/dev/null | while IFS= read -r file; do
   LC_ALL=C sed -i '' \
     -e "s|$PYTHON_SRC|$BUNDLE_PATH_PLACEHOLDER|g" \
     -e "s|$HOME|$BUNDLE_PATH_PLACEHOLDER|g" "$file"
@@ -186,7 +175,7 @@ done
 # Nothing in the bundle may name a path on this machine (definition of done #5).
 # grep -I skips binaries, so this only covers text: the Mach-O load commands
 # are checked by relocate_bundle.py above, which is where the real leak was.
-if leaks=$(grep -rlI "$HOME" Resources/BundledPython Resources/BundledBin \
+if leaks=$(grep -rlI -e "$HOME" -e "$PYTHON_SRC" Resources/BundledPython Resources/BundledBin \
              Resources/Scripts Resources/BundledBackend 2>/dev/null); then
   print -u2 "error: bundled files name this machine's home directory:"
   print -u2 "$leaks"
