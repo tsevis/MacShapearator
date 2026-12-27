@@ -35,11 +35,17 @@ final class SettingsStore: ObservableObject {
         if !normalized.backendRootChosen {
             normalized.backendRoot = ""
         }
-        normalized.outputWidth = normalized.outputWidth.clamped(to: SettingLimits.canvasSide)
-        normalized.outputHeight = normalized.outputHeight.clamped(to: SettingLimits.canvasSide)
-        normalized.padding = normalized.padding.clamped(to: SettingLimits.padding)
-        normalized.minArea = normalized.minArea.clamped(to: SettingLimits.minArea)
-        normalized.mergeGap = normalized.mergeGap.clamped(to: SettingLimits.mergeGap)
+        let fallback = ExtractionSettings()
+        normalized.outputWidth = SettingLimits.repaired(
+            normalized.outputWidth, in: SettingLimits.canvasSide, fallback: fallback.outputWidth)
+        normalized.outputHeight = SettingLimits.repaired(
+            normalized.outputHeight, in: SettingLimits.canvasSide, fallback: fallback.outputHeight)
+        normalized.padding = SettingLimits.repaired(
+            normalized.padding, in: SettingLimits.padding, fallback: fallback.padding)
+        normalized.minArea = SettingLimits.repaired(
+            normalized.minArea, in: SettingLimits.minArea, fallback: fallback.minArea)
+        normalized.mergeGap = SettingLimits.repaired(
+            normalized.mergeGap, in: SettingLimits.mergeGap, fallback: fallback.mergeGap)
         if normalized.localModelRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             normalized.localModelRoot = AppRuntime.defaultLocalModelRoot()
         }
