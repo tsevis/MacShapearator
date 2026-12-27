@@ -56,6 +56,7 @@ struct WorkspaceView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
     @ObservedObject var viewModel: ExtractionViewModel
 
+    @StateObject private var inputSummary = InputSummaryModel()
     @State private var exportPNG = true
     @State private var exportJPG = false
     @State private var exportTIFF = false
@@ -71,6 +72,11 @@ struct WorkspaceView: View {
         .onAppear {
             syncFormatState()
             selectedPreset = detectedPresetName()
+        }
+        .task(id: settingsStore.settings.lastInputPath) { await refreshInputSummary() }
+        // Sheets are added to the folder in another app, then the user returns.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await refreshInputSummary() }
         }
         // The vision backend is unreachable. Offer the same choice the CLI's
         // --allow-unnamed gives, rather than just reporting a failure.
@@ -281,6 +287,10 @@ struct WorkspaceView: View {
         }
     }
 
+    private func refreshInputSummary() async {
+        await inputSummary.refresh(path: settingsStore.settings.lastInputPath)
+    }
+
     private func runExtraction() {
         settingsStore.settings.defaultFormats = selectedFormats.sorted()
         viewModel.runExtraction(settingsStore: settingsStore, formats: selectedFormats)
@@ -312,7 +322,7 @@ struct WorkspaceView: View {
                     chooseInputFolder()
                 }
             }
-            if let summary = InputSummary.describe(path: settingsStore.settings.lastInputPath) {
+            if let summary = inputSummary.text {
                 Text(summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
