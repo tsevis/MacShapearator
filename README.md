@@ -2,7 +2,7 @@
 
 A native macOS app for [Shapearator](https://github.com/tsevis/shapearator).
 
-Version `0.4.14`
+Version `0.4.15`
 
 ![MacShapearator workspace](docs/workspace.png)
 
