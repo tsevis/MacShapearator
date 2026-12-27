@@ -185,6 +185,7 @@ struct SettingsView: View {
                                 Text("Installed").foregroundStyle(.secondary).font(.caption)
                             } else if runtime.installingKey == candidate.id {
                                 ProgressView(value: runtime.installProgress).frame(width: 90)
+                                Button("Cancel") { runtime.cancelInstall() }
                             } else {
                                 Button("Download") { install(candidate) }
                                     .disabled(runtime.isInstalling)

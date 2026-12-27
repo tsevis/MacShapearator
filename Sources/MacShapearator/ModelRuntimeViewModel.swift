@@ -19,6 +19,14 @@ final class ModelRuntimeViewModel: ObservableObject {
     @Published var statusMessage = "Checking local model runtimes..."
     @Published var lastError: String?
 
+    private let launch: BridgeRunner.Launcher
+    private var installSession: BridgeSession?
+    private var installCancelled = false
+
+    init(launch: @escaping BridgeRunner.Launcher = BridgeRunner.launch) {
+        self.launch = launch
+    }
+
     var backends: BackendAvailability? { .merged(models?.backends, setup?.backends) }
     var isInstalling: Bool { installingKey != nil }
 
@@ -69,6 +77,7 @@ final class ModelRuntimeViewModel: ObservableObject {
         guard !isInstalling else { return }
         installingKey = candidate.id
         installProgress = 0
+        installCancelled = false
         lastError = nil
         statusMessage = "Downloading \(candidate.displayName)…"
 
@@ -76,10 +85,10 @@ final class ModelRuntimeViewModel: ObservableObject {
             var installed: InstalledRecord?
             var failure: String?
             do {
-                let session = try BridgeRunner.start(
-                    settings: settings,
-                    scriptName: AppRuntime.engineBridgeScriptName,
-                    arguments: ["install", "--key", candidate.key, "--backend", candidate.backend])
+                let session = try launch(
+                    settings, AppRuntime.engineBridgeScriptName,
+                    ["install", "--key", candidate.key, "--backend", candidate.backend])
+                installSession = session
                 // Drained here on the main actor, so progress cannot arrive
                 // out of order and these locals need no synchronisation.
                 for await event in session.events {
@@ -107,17 +116,29 @@ final class ModelRuntimeViewModel: ObservableObject {
                 failure = error.localizedDescription
             }
 
+            installSession = nil
             installingKey = nil
             installProgress = 0
             if let installed {
                 statusMessage = "\(candidate.displayName) is ready."
                 onComplete(installed)
                 refresh(using: settings)
+            } else if installCancelled {
+                statusMessage = "Download cancelled."
             } else {
                 lastError = failure ?? "The download did not complete."
                 statusMessage = "Download failed."
             }
         }
+    }
+
+    /// Stop the download. What has arrived stays on disk, and downloading the
+    /// same model again continues from there.
+    func cancelInstall() {
+        guard let installSession else { return }
+        installCancelled = true
+        statusMessage = "Stopping…"
+        installSession.cancel()
     }
 
     /// Start llama-server for a downloaded model, so the user does not have to

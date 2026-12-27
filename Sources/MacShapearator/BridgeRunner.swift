@@ -77,6 +77,14 @@ enum BridgeRunner {
             environment: environment(backend: backend, python: python))
     }
 
+    /// Starts a bridge process: settings, script name, arguments. A seam, so
+    /// the view models can be tested against a scripted child process.
+    typealias Launcher = @MainActor @Sendable (ExtractionSettings, String, [String]) throws -> BridgeSession
+
+    static let launch: Launcher = { settings, scriptName, arguments in
+        try start(settings: settings, scriptName: scriptName, arguments: arguments)
+    }
+
     /// Start a bridge process, already wired to the engine and interpreter.
     ///
     /// The caller drains `events` on its own actor. The temporary settings

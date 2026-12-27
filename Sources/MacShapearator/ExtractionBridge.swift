@@ -1,5 +1,6 @@
-import Foundation
 import AppKit
+import Combine
+import Foundation
 
 @MainActor
 final class ExtractionViewModel: ObservableObject {
@@ -22,17 +23,49 @@ final class ExtractionViewModel: ObservableObject {
     @Published private(set) var isRunning = false
 
     private var session: BridgeSession?
-    private var previewDirectory: URL?
+    private var previewFolder: PreviewFolder?
+    /// The engine asked a question and is exiting because of it, so its exit
+    /// status is not news, whichever way the user has answered by then.
+    private var engineAskedUser = false
+    /// The user said yes before that process was gone; the new run starts the
+    /// moment it is.
+    private var retryWhenFinished = false
+    private var quitting: AnyCancellable?
     private var lastRun: (store: SettingsStore, formats: Set<String>)?
+    private let launch: BridgeRunner.Launcher
+
+    init(launch: @escaping BridgeRunner.Launcher = BridgeRunner.launch,
+         notifications: NotificationCenter = .default) {
+        self.launch = launch
+        // AppKit posts this on the main thread and exits right after, so the
+        // work has to be done before the handler returns.
+        quitting = notifications.publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.prepareToQuit() }
+            }
+    }
+
+    private func prepareToQuit() {
+        retryWhenFinished = false
+        // First, or a run still going would write its previews again.
+        session?.cancel()
+        previewFolder?.remove()
+    }
 
     /// Re-run the last extraction, accepting generic filenames.
     func retryAllowingUnnamed() {
         guard let lastRun else { return }
         pendingUnnamedPrompt = nil
+        guard !isRunning else {
+            retryWhenFinished = true
+            return
+        }
         runExtraction(settingsStore: lastRun.store, formats: lastRun.formats, allowUnnamed: true)
     }
 
     func dismissUnnamedPrompt() {
+        // The alert also reports its own closing, after either button.
+        guard pendingUnnamedPrompt != nil else { return }
         pendingUnnamedPrompt = nil
         state = .idle
         progressMessage = "Idle"
@@ -72,8 +105,15 @@ final class ExtractionViewModel: ObservableObject {
         }
 
         isRunning = true
-        Task { await start(settings: settings, input: input, output: output,
-                           formats: formats, allowUnnamed: allowUnnamed) }
+        Task {
+            await start(settings: settings, input: input, output: output,
+                        formats: formats, allowUnnamed: allowUnnamed)
+            isRunning = false
+            if retryWhenFinished {
+                retryWhenFinished = false
+                retryAllowingUnnamed()
+            }
+        }
     }
 
     // MARK: - Running
@@ -85,13 +125,12 @@ final class ExtractionViewModel: ObservableObject {
         formats: Set<String>,
         allowUnnamed: Bool
     ) async {
-        defer { isRunning = false }
-
-        let previewDir = makePreviewDirectory()
+        let previews = PreviewFolder()
+        previewFolder = previews
         let arguments = [
             "--input", input,
             "--output", output,
-            "--preview-dir", previewDir.path,
+            "--preview-dir", previews.url.path,
         ] + (allowUnnamed ? ["--allow-unnamed"] : []) + ["--formats"] + formats.sorted()
 
         progress = 0
@@ -100,16 +139,14 @@ final class ExtractionViewModel: ObservableObject {
         selectedIcon = nil
         warnings = []
         state = .running
+        engineAskedUser = false
 
         let running: BridgeSession
         do {
             // Resolving the engine, the interpreter and the engine version is
             // the same work every bridge call does; it lives in one place so
             // the two call sites cannot drift apart.
-            running = try BridgeRunner.start(
-                settings: settings,
-                scriptName: AppRuntime.bridgeScriptName,
-                arguments: arguments)
+            running = try launch(settings, AppRuntime.bridgeScriptName, arguments)
         } catch {
             state = .failed(error.localizedDescription)
             return
@@ -149,6 +186,7 @@ final class ExtractionViewModel: ObservableObject {
                 if failure.recoverable == true {
                     // The model is unreachable. Let the user decide whether to
                     // export with generic filenames instead of just failing.
+                    engineAskedUser = true
                     pendingUnnamedPrompt = failure
                     progressMessage = "Waiting for your choice..."
                 } else {
@@ -180,7 +218,7 @@ final class ExtractionViewModel: ObservableObject {
         // disagrees would replace a specific completion message with a bare
         // status number, above a warnings card explaining what really happened.
         if case .success = state { return }
-        if pendingUnnamedPrompt != nil { return }
+        if engineAskedUser { return }
         if outcome.terminationStatus == SIGTERM {
             state = .idle
             progress = 0
@@ -192,21 +230,6 @@ final class ExtractionViewModel: ObservableObject {
             : String(outcome.standardError.suffix(2000))
         state = .failed(detail)
         progressMessage = "Extraction failed."
-    }
-
-    /// Thumbnails are scratch data. They used to be written into the user's
-    /// export folder, where nothing ever cleaned them up; now each run gets a
-    /// temporary directory and takes the previous one with it.
-    private func makePreviewDirectory() -> URL {
-        if let previous = previewDirectory {
-            try? FileManager.default.removeItem(at: previous)
-        }
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("MacShapearator", isDirectory: true)
-            .appendingPathComponent("previews-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        previewDirectory = directory
-        return directory
     }
 
     /// Report what actually happened, not just the icon count: naming outcome
