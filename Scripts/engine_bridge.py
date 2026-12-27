@@ -64,7 +64,7 @@ def load_settings(raw: dict):
         "lastInputPath": "last_input_path",
         "lastOutputDir": "last_output_dir",
     }
-    app_only = {"backendRoot", "pythonPath"}
+    app_only = {"backendRoot", "backendRootChosen", "pythonPath"}
     translated = {aliases.get(k, k): v for k, v in raw.items() if k not in app_only}
     return coerce_settings(translated).settings
 

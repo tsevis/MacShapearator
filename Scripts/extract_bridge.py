@@ -14,6 +14,7 @@ actionable text; a Python traceback must never reach the user interface.
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import sys
 import tempfile
@@ -72,7 +73,7 @@ _FIELD_ALIASES = {
 }
 
 # App-only settings the engine has no opinion about.
-_APP_ONLY_KEYS = {"backendRoot", "pythonPath"}
+_APP_ONLY_KEYS = {"backendRoot", "backendRootChosen", "pythonPath"}
 
 
 def build_settings(raw: dict, input_path: Path, output_dir: Path):
@@ -91,6 +92,13 @@ def build_settings(raw: dict, input_path: Path, output_dir: Path):
     for warning in result.warnings:
         emit("PROGRESS", {"phase": "settings", "current": 0, "total": 1, "message": warning})
     return result.settings
+
+
+def preview_arguments(extract, preview_dir: Path) -> dict[str, Path]:
+    """Ask for previews from an engine that makes them; 0.4.13 cannot."""
+    if "preview_dir" in inspect.signature(extract).parameters:
+        return {"preview_dir": preview_dir}
+    return {}
 
 
 def icon_record(icon, preview_dir: Path, export_svg_to_png) -> dict:
@@ -188,20 +196,24 @@ def run(args: argparse.Namespace, backend_root: Path) -> int:
             "message": progress.message,
         })
 
+    preview_dir = args.preview_dir or Path(tempfile.mkdtemp(prefix="macshapearator_previews_"))
     is_folder = input_path.is_dir()
     try:
         if is_folder:
             outcome = extract_folder(
                 settings, input_path, output_dir, set(args.formats),
                 progress_callback=on_progress, allow_unnamed=args.allow_unnamed,
+                **preview_arguments(extract_folder, preview_dir),
             )
         else:
-            result = IconExtractor(settings).extract(
+            extractor = IconExtractor(settings)
+            result = extractor.extract(
                 input_path,
                 output_dir,
                 set(args.formats),
                 progress_callback=on_progress,
                 allow_unnamed=args.allow_unnamed,
+                **preview_arguments(extractor.extract, preview_dir),
             )
     except NoSheetsFound as exc:
         emit("ERROR", {"kind": "input", "message": str(exc)})
@@ -221,7 +233,6 @@ def run(args: argparse.Namespace, backend_root: Path) -> int:
         emit("ERROR", {"kind": "extraction", "message": str(exc) or exc.__class__.__name__})
         return 1
 
-    preview_dir = args.preview_dir or Path(tempfile.mkdtemp(prefix="macshapearator_previews_"))
     if is_folder:
         if outcome.extracted_count == 0:
             # A folder where nothing could be read is a failed run, and it has

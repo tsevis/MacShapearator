@@ -23,17 +23,23 @@ final class SettingsStore: ObservableObject {
         file.flush()
     }
 
-    private static func normalize(_ settings: ExtractionSettings) -> ExtractionSettings {
+    static func normalize(_ settings: ExtractionSettings) -> ExtractionSettings {
         var normalized = settings
         if let bundledPython = AppRuntime.bundledPythonExecutableURL() {
             normalized.pythonPath = bundledPython.path
         } else {
             normalized.pythonPath = AppRuntime.defaultPythonPath(existing: normalized.pythonPath)
         }
-        if !AppRuntime.isEngineRoot(URL(fileURLWithPath: normalized.backendRoot)),
-           let resolved = AppRuntime.resolveBackendRoot(from: "") {
-            normalized.backendRoot = resolved.path
+        // Resolved afresh for every run, never stored: a checkout found while
+        // running from source would otherwise be used by the installed app.
+        if !normalized.backendRootChosen {
+            normalized.backendRoot = ""
         }
+        normalized.outputWidth = normalized.outputWidth.clamped(to: SettingLimits.canvasSide)
+        normalized.outputHeight = normalized.outputHeight.clamped(to: SettingLimits.canvasSide)
+        normalized.padding = normalized.padding.clamped(to: SettingLimits.padding)
+        normalized.minArea = normalized.minArea.clamped(to: SettingLimits.minArea)
+        normalized.mergeGap = normalized.mergeGap.clamped(to: SettingLimits.mergeGap)
         if normalized.localModelRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             normalized.localModelRoot = AppRuntime.defaultLocalModelRoot()
         }

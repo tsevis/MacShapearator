@@ -218,7 +218,7 @@ struct SettingsView: View {
     private var advancedCard: some View {
         GroupBox("Advanced") {
             VStack(alignment: .leading, spacing: 10) {
-                textRow(title: "Engine Root", text: binding(\.backendRoot))
+                textRow(title: "Engine Root", text: engineRoot)
                 textRow(title: "Python Path", text: binding(\.pythonPath))
                 Text("Leave these empty to use the versions bundled with the app.")
                     .font(.caption)
@@ -226,6 +226,17 @@ struct SettingsView: View {
             }
             .padding(.top, 4)
         }
+    }
+
+    private var engineRoot: Binding<String> {
+        Binding(
+            get: { settingsStore.settings.backendRoot },
+            set: { path in
+                settingsStore.settings.backendRoot = path
+                settingsStore.settings.backendRootChosen =
+                    !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+        )
     }
 
     // MARK: - Building blocks

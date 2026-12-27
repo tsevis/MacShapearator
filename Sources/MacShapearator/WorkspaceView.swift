@@ -127,9 +127,9 @@ struct WorkspaceView: View {
         GroupBox("Detection") {
             VStack(spacing: 8) {
                 HStack(spacing: 12) {
-                    smallNumberField(title: "Padding", value: bindingInt(\.padding))
-                    smallNumberField(title: "Min Area", value: bindingInt(\.minArea))
-                    smallNumberField(title: "Merge", value: bindingInt(\.mergeGap))
+                    smallNumberField(title: "Padding", value: bindingInt(\.padding, in: SettingLimits.padding))
+                    smallNumberField(title: "Min Area", value: bindingInt(\.minArea, in: SettingLimits.minArea))
+                    smallNumberField(title: "Merge", value: bindingInt(\.mergeGap, in: SettingLimits.mergeGap))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Preset")
                             .font(.caption)
@@ -190,8 +190,8 @@ struct WorkspaceView: View {
                     }
                     GroupBox("Common Output Canvas") {
                         VStack(spacing: 8) {
-                            smallNumberField(title: "Width (px)", value: bindingInt(\.outputWidth))
-                            smallNumberField(title: "Height (px)", value: bindingInt(\.outputHeight))
+                            smallNumberField(title: "Width (px)", value: bindingInt(\.outputWidth, in: SettingLimits.canvasSide))
+                            smallNumberField(title: "Height (px)", value: bindingInt(\.outputHeight, in: SettingLimits.canvasSide))
                             Text("These dimensions define the final canvas for every bitmap export and the width and height of SVG exports.")
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -434,11 +434,13 @@ struct WorkspaceView: View {
         )
     }
 
-    private func bindingInt(_ keyPath: WritableKeyPath<ExtractionSettings, Int>) -> Binding<Int> {
+    private func bindingInt(
+        _ keyPath: WritableKeyPath<ExtractionSettings, Int>, in range: ClosedRange<Int>
+    ) -> Binding<Int> {
         Binding(
             get: { settingsStore.settings[keyPath: keyPath] },
             set: {
-                settingsStore.settings[keyPath: keyPath] = max(0, $0)
+                settingsStore.settings[keyPath: keyPath] = $0.clamped(to: range)
                 selectedPreset = detectedPresetName()
             }
         )

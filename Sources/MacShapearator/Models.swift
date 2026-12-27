@@ -4,6 +4,9 @@ struct ExtractionSettings: Codable, Equatable {
     /// Empty means "use whatever ships in the app bundle"; AppRuntime resolves it.
     /// Never default to a developer's checkout -- the app must run on any Mac.
     var backendRoot: String = ""
+    /// Whether `backendRoot` was typed by the user. A path the app found by
+    /// itself must not outlive the run that found it.
+    var backendRootChosen: Bool = false
     var pythonPath: String = ""
     var provider: String = "geometry"
     var ollamaURL: String = "http://127.0.0.1:11434"
@@ -54,6 +57,7 @@ extension ExtractionSettings {
         let fallback = ExtractionSettings()
         self.init()
         backendRoot = container.value(.backendRoot, or: fallback.backendRoot)
+        backendRootChosen = container.value(.backendRootChosen, or: fallback.backendRootChosen)
         pythonPath = container.value(.pythonPath, or: fallback.pythonPath)
         provider = container.value(.provider, or: fallback.provider)
         ollamaURL = container.value(.ollamaURL, or: fallback.ollamaURL)
@@ -200,7 +204,13 @@ struct ExtractedIconRecord: Codable, Identifiable, Hashable {
     /// drops rows and previews the wrong icon.
     var id: String {
         // The exported path is unique by construction; the stem alone is not.
-        outputs.sorted { $0.key < $1.key }.first?.value ?? "\(index)-\(stem)"
+        // A PSD-only icon has no file of its own, but always has metadata.
+        ownFile ?? "\(index)-\(stem)"
+    }
+
+    /// A file written for this icon alone.
+    private var ownFile: String? {
+        outputs.sorted { $0.key < $1.key }.first?.value ?? metadataPath
     }
 
     /// The sheet this icon came from, when the run had more than one.
@@ -209,7 +219,7 @@ struct ExtractedIconRecord: Codable, Identifiable, Hashable {
     /// grandparent of the file names the sheet. nil when there is no export
     /// to read it from.
     var sheetFolder: String? {
-        guard let path = outputs.sorted(by: { $0.key < $1.key }).first?.value else { return nil }
+        guard let path = ownFile else { return nil }
         let folder = URL(fileURLWithPath: path).deletingLastPathComponent().deletingLastPathComponent()
         let name = folder.lastPathComponent
         return name.isEmpty || name == "/" ? nil : name

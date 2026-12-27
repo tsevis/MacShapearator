@@ -126,7 +126,7 @@ final class ExtractionViewModel: ObservableObject {
         finish(outcome)
     }
 
-    private func handle(_ event: BridgeEvent) {
+    func handle(_ event: BridgeEvent) {
         switch event.tag {
         case "PROGRESS":
             if let progressEvent = event.decode(ProgressEvent.self) {
@@ -161,8 +161,17 @@ final class ExtractionViewModel: ObservableObject {
         }
     }
 
-    private func finish(_ outcome: BridgeOutcome) {
-        guard !outcome.succeeded else { return }
+    func finish(_ outcome: BridgeOutcome) {
+        guard !outcome.succeeded else {
+            // Every clean exit follows a RESULT. Still running here means it
+            // never came or could not be read, and nothing else will arrive.
+            if case .running = state {
+                state = .failed("The engine finished, but the app could not read its result. "
+                    + "The exported files may still be in the output folder.")
+                progressMessage = "Extraction finished without a readable result."
+            }
+            return
+        }
         // A structured ERROR line has already set a precise state, and a
         // recoverable one is waiting on the user; only fall back to stderr
         // when the bridge died without reporting anything.
