@@ -20,6 +20,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from setting_names import engine_settings
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
@@ -46,49 +48,15 @@ def emit(tag: str, payload: dict) -> None:
     print(f"{tag}\t" + json.dumps(payload, ensure_ascii=True), flush=True)
 
 
-# Swift sends camelCase; the engine's schema is snake_case. Only the spelling is
-# translated here -- validation and defaults belong to services.settings_schema,
-# so a field the app does not know about cannot break loading.
-_FIELD_ALIASES = {
-    "ollamaURL": "ollama_url",
-    "ollamaModel": "ollama_model",
-    "llamacppURL": "llamacpp_url",
-    "llamacppModel": "llamacpp_model",
-    "localModelRoot": "local_model_root",
-    "localModelName": "local_model_name",
-    "modelsRoot": "models_root",
-    "semanticNaming": "semantic_naming",
-    "defaultFormats": "default_formats",
-    "outputWidth": "output_width",
-    "outputHeight": "output_height",
-    "canvasMode": "canvas_mode",
-    "bitmapExportMode": "bitmap_export_mode",
-    "minArea": "min_area",
-    "mergeGap": "merge_gap",
-    "svgSplit": "svg_split",
-    "psdLayers": "psd_layers",
-    "psdLayout": "psd_layout",
-    "lastInputPath": "last_input_path",
-    "lastOutputDir": "last_output_dir",
-}
-
-# App-only settings the engine has no opinion about.
-_APP_ONLY_KEYS = {"backendRoot", "backendRootChosen", "pythonPath"}
-
-
 def build_settings(raw: dict, input_path: Path, output_dir: Path):
     """Translate the app's settings into a validated AppSettings."""
     from services.settings_schema import coerce_settings
 
-    translated = {
-        _FIELD_ALIASES.get(key, key): value
-        for key, value in raw.items()
-        if key not in _APP_ONLY_KEYS
-    }
-    translated["last_input_path"] = str(input_path)
-    translated["last_output_dir"] = str(output_dir)
-
-    result = coerce_settings(translated)
+    result = coerce_settings({
+        **engine_settings(raw),
+        "last_input_path": str(input_path),
+        "last_output_dir": str(output_dir),
+    })
     for warning in result.warnings:
         emit("PROGRESS", {"phase": "settings", "current": 0, "total": 1, "message": warning})
     return result.settings

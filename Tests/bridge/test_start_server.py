@@ -27,6 +27,8 @@ BRIDGE = Path(__file__).resolve().parents[2] / "Scripts" / "engine_bridge.py"
 @pytest.fixture(scope="module")
 def bridge():
     sys.path.insert(0, str(engine_root()))
+    # Run as a script, its own folder is importable; loaded by path, it is not.
+    sys.path.insert(0, str(BRIDGE.parent))
     spec = importlib.util.spec_from_file_location("engine_bridge_under_test", BRIDGE)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

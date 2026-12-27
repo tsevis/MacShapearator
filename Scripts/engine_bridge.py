@@ -24,6 +24,8 @@ import json
 import sys
 from pathlib import Path
 
+from setting_names import engine_settings
+
 
 def emit(tag: str, payload: dict) -> None:
     print(f"{tag}\t" + json.dumps(payload, ensure_ascii=True), flush=True)
@@ -45,28 +47,7 @@ def load_settings(raw: dict):
     """Build a validated AppSettings from the app's camelCase payload."""
     from services.settings_schema import coerce_settings
 
-    aliases = {
-        "ollamaURL": "ollama_url",
-        "ollamaModel": "ollama_model",
-        "llamacppURL": "llamacpp_url",
-        "llamacppModel": "llamacpp_model",
-        "localModelRoot": "local_model_root",
-        "localModelName": "local_model_name",
-        "modelsRoot": "models_root",
-        "semanticNaming": "semantic_naming",
-        "defaultFormats": "default_formats",
-        "outputWidth": "output_width",
-        "outputHeight": "output_height",
-        "canvasMode": "canvas_mode",
-        "bitmapExportMode": "bitmap_export_mode",
-        "minArea": "min_area",
-        "mergeGap": "merge_gap",
-        "lastInputPath": "last_input_path",
-        "lastOutputDir": "last_output_dir",
-    }
-    app_only = {"backendRoot", "backendRootChosen", "pythonPath"}
-    translated = {aliases.get(k, k): v for k, v in raw.items() if k not in app_only}
-    return coerce_settings(translated).settings
+    return coerce_settings(engine_settings(raw)).settings
 
 
 def describe_model(model) -> dict:
