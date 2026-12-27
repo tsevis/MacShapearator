@@ -97,7 +97,8 @@ print "Engine version: $ENGINE_VERSION (minimum $MINIMUM_ENGINE)"
 # --- Bridge scripts --------------------------------------------------------
 # Single source of truth is Scripts/; Resources/ is a packaging copy.
 mkdir -p Resources/Scripts
-cp Scripts/extract_bridge.py Scripts/engine_bridge.py Resources/Scripts/
+cp Scripts/extract_bridge.py Scripts/engine_bridge.py Scripts/setting_names.py \
+   Resources/Scripts/
 
 # --- Interpreter, Inkscape, potrace ---------------------------------------
 rm -rf Resources/BundledPython Resources/BundledBin Resources/ThirdParty
