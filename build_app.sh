@@ -136,7 +136,8 @@ print "Installing engine requirements into the bundle"
   || die "Could not install engine requirements into the bundle."
 
 # Verify the slim runtime before it ships, rather than at a user's first launch.
-PYTHONHOME="$(pwd)/Resources/BundledPython/python" PYTHONNOUSERSITE=1 \
+# No bytecode: it would ship, naming the directory this was built in.
+PYTHONHOME="$(pwd)/Resources/BundledPython/python" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \
   "Resources/BundledPython/python/bin/python3" \
   -c 'import cv2, numpy, PIL, requests, huggingface_hub' \
   || die "The bundled interpreter cannot import the engine's dependencies."

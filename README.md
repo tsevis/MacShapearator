@@ -170,7 +170,7 @@ Needs [XcodeGen](https://github.com/yonaskolb/XcodeGen), Inkscape and potrace to
 assemble the bundle:
 
 ```bash
-brew install xcodegen potrace inkscape
+brew install xcodegen potrace inkscape uv
 ```
 
 Every external location is discovered automatically and can be overridden:
@@ -179,7 +179,7 @@ Every external location is discovered automatically and can be overridden:
 | --- | --- | --- |
 | `SHAPEARATOR_SRC` | Shapearator checkout to bundle from | `../shapearator` |
 | `SHAPEARATOR_REF` | engine git ref to ship | the newest tested release |
-| `PYTHON_SRC` | interpreter root to bundle | a discovered pyenv/framework build |
+| `PYTHON_SRC` | interpreter root to bundle | a pinned release, fetched with uv |
 | `INKSCAPE_APP` | Inkscape to bundle | `/Applications/Inkscape.app` |
 | `POTRACE_PREFIX` | potrace install prefix | `brew --prefix potrace` |
 
