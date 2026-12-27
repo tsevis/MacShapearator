@@ -9,9 +9,12 @@ final class SettingsStore: ObservableObject {
 
     private let file: SettingsFile
 
-    init() {
-        let store = SettingsFile(
-            url: AppRuntime.applicationSupportDirectory().appendingPathComponent("settings.json"))
+    convenience init() {
+        self.init(file: SettingsFile(
+            url: AppRuntime.applicationSupportDirectory().appendingPathComponent("settings.json")))
+    }
+
+    init(file store: SettingsFile) {
         file = store
         settings = Self.normalize(store.load() ?? ExtractionSettings())
         store.flush(on: NSApplication.willTerminateNotification)
