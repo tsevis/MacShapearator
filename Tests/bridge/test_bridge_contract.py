@@ -49,7 +49,7 @@ CANDIDATE_KEYS = {
 }
 
 BASE_SETTINGS = {
-    "backendRoot": "", "pythonPath": "", "provider": "geometry",
+    "backendRoot": "", "backendRootChosen": False, "pythonPath": "", "provider": "geometry",
     "ollamaURL": "http://127.0.0.1:11434", "ollamaModel": "",
     "llamacppURL": "http://127.0.0.1:8080", "llamacppModel": "",
     "modelsRoot": "", "localModelRoot": "", "localModelName": "",

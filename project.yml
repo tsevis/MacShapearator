@@ -17,6 +17,9 @@ settings:
     # open on but never start its engine on. Scripts/check_minimum_os.py
     # fails the build if the two drift apart again.
     MACOSX_DEPLOYMENT_TARGET: "15.4"
+    # The bundled interpreter, Inkscape and potrace are arm64 only. A universal
+    # app would open on an Intel Mac and then fail to start its engine.
+    ARCHS: arm64
     SWIFT_VERSION: "5.9"
     # The packaged app is built by xcodebuild, not SwiftPM, so the checking
     # Package.swift turns on has to be turned on here too or it only ever
