@@ -166,7 +166,7 @@ print "Pruned $pruned console scripts"
 # sysconfigdata, so these are rewritten rather than deleted -- the recorded
 # paths only matter for compiling C extensions, which the app never does.
 print "Scrubbing build-machine paths from interpreter metadata"
-grep -rlI "$HOME" Resources/BundledPython 2>/dev/null | while IFS= read -r file; do
+grep -rlI -e "$HOME" -e "$PYTHON_SRC" Resources/BundledPython 2>/dev/null | while IFS= read -r file; do
   LC_ALL=C sed -i '' \
     -e "s|$PYTHON_SRC|$BUNDLE_PATH_PLACEHOLDER|g" \
     -e "s|$HOME|$BUNDLE_PATH_PLACEHOLDER|g" "$file"
@@ -175,7 +175,7 @@ done
 # Nothing in the bundle may name a path on this machine (definition of done #5).
 # grep -I skips binaries, so this only covers text: the Mach-O load commands
 # are checked by relocate_bundle.py above, which is where the real leak was.
-if leaks=$(grep -rlI "$HOME" Resources/BundledPython Resources/BundledBin \
+if leaks=$(grep -rlI -e "$HOME" -e "$PYTHON_SRC" Resources/BundledPython Resources/BundledBin \
              Resources/Scripts Resources/BundledBackend 2>/dev/null); then
   print -u2 "error: bundled files name this machine's home directory:"
   print -u2 "$leaks"
